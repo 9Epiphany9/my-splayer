@@ -3,7 +3,7 @@ import { RouterView } from 'vue-router'
 import Footer from '@/components/layout/Footer.vue'
 import { useTheme } from '@/hooks/useTheme'
 import { Sun, Moon } from 'lucide-vue-next'
-
+import AudioPlayer from '@/components/player/AudioPlayer.vue'
 const { isDark, toggleTheme } = useTheme()
 </script>
 
@@ -30,5 +30,6 @@ const { isDark, toggleTheme } = useTheme()
     </main>
 
     <Footer />
+    <AudioPlayer />
   </div>
 </template>

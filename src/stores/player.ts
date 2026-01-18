@@ -17,6 +17,8 @@ export const usePlayerStore = defineStore('player', () => {
   // 4. 播放模式
   const playMode = ref<PlayMode>(PlayMode.Sequence)
 
+  const currentTime = ref(0) // 当前播放时间 (秒)
+  const duration = ref(0) // 总时长 (秒)
   // Getters
 
   const currentCover = computed(() => {
@@ -33,6 +35,11 @@ export const usePlayerStore = defineStore('player', () => {
 
   // 播放指定歌曲
   function playSong(song: Song) {
+    // 切歌,进度归零
+    if (currentSong.value?.id !== song.id) {
+      currentTime.value = 0
+      duration.value = 0
+    }
     currentSong.value = song
     isPlaying.value = true
   }
@@ -50,6 +57,14 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
+  function onTimeUpdate(time: number) {
+    currentTime.value = time
+  }
+
+  function onDurationChange(dur: number) {
+    duration.value = dur
+  }
+
   return {
     isPlaying,
     currentSong,
@@ -60,5 +75,9 @@ export const usePlayerStore = defineStore('player', () => {
     playSong,
     togglePlay,
     addToPlaylist,
+    currentTime,
+    duration,
+    onTimeUpdate,
+    onDurationChange,
   }
 })

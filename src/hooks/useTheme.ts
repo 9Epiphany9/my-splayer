@@ -1,6 +1,6 @@
 import { ref, watchEffect } from 'vue'
 
-const isDark = ref(true) // 默认用暗色模式，符合音乐App调性
+const isDark = ref(false)
 
 export function useTheme() {
   // 切换函数

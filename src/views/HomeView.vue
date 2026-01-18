@@ -3,17 +3,21 @@ import { ref } from 'vue'
 import { searchMusic } from '@/api/search'
 import type { Song } from '@/types/player'
 import { usePlayerStore } from '@/stores/player'
-import { Play } from 'lucide-vue-next'
+import { useMessage } from 'naive-ui' // 引入消息钩子
 
 const playerStore = usePlayerStore()
+const message = useMessage() // 也就是 Element 里的 ElMessage
 
 const keywords = ref('')
-const songs = ref<Song[]>([]) // 存放搜索结果
+const songs = ref<Song[]>([])
 const isLoading = ref(false)
 
 // 搜索函数
 const handleSearch = async () => {
-  if (!keywords.value) return
+  if (!keywords.value) {
+    message.warning('请输入点什么吧~') // Naive 的警告提示
+    return
+  }
 
   try {
     isLoading.value = true
@@ -45,69 +49,72 @@ const handleSearch = async () => {
   }
 }
 
-// 双击播放
 const playSong = (song: Song) => {
   playerStore.playSong(song)
-  playerStore.addToPlaylist(song) // 顺便加入播放列表
+  playerStore.addToPlaylist(song)
+  message.success(`开始播放: ${song.name}`)
 }
+import { Search, Play } from 'lucide-vue-next'
 </script>
 
 <template>
   <div class="p-8 max-w-5xl mx-auto space-y-6">
-    <h1 class="text-3xl font-bold dark:text-white">搜索音乐</h1>
+    <h1 class="text-3xl font-bold dark:text-white mb-8">发现音乐</h1>
 
     <div class="flex gap-4">
-      <input
-        v-model="keywords"
+      <n-input
+        v-model:value="keywords"
+        size="large"
+        round
+        placeholder="搜索 歌手/歌名..."
         @keyup.enter="handleSearch"
-        type="text"
-        placeholder="输入歌手或歌名 (例如: 周杰伦)"
-        class="flex-1 px-4 py-3 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-green-500 dark:text-white transition"
-      />
-      <button
-        @click="handleSearch"
-        class="px-6 py-3 bg-green-500 hover:bg-green-600 text-white font-bold rounded-xl transition disabled:opacity-50"
-        :disabled="isLoading"
       >
-        {{ isLoading ? '搜索中...' : '搜索' }}
-      </button>
+        <template #prefix>
+          <Search class="w-4 h-4 text-gray-400" />
+        </template>
+      </n-input>
+
+      <n-button type="primary" size="large" circle @click="handleSearch" :loading="isLoading">
+        <template #icon>
+          <Search class="w-5 h-5" />
+        </template>
+      </n-button>
     </div>
 
-    <div v-if="songs.length > 0" class="space-y-2">
-      <div
-        v-for="(song, index) in songs"
-        :key="song.id"
-        class="group flex items-center justify-between p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
-        @dblclick="playSong(song)"
-      >
-        <div class="flex items-center gap-4">
-          <span class="text-gray-400 w-6 text-center">{{ index + 1 }}</span>
-
-          <button
-            @click.stop="playSong(song)"
-            class="p-2 rounded-full bg-gray-200 dark:bg-gray-700 text-green-500 opacity-0 group-hover:opacity-100 transition"
+    <n-spin :show="isLoading">
+      <div class="min-h-50">
+        <div v-if="songs.length > 0" class="space-y-2">
+          <div
+            v-for="(song, index) in songs"
+            :key="song.id"
+            class="group flex items-center justify-between p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+            @dblclick="playSong(song)"
           >
-            <Play class="w-4 h-4 fill-current" />
-          </button>
-
-          <div>
-            <div class="font-medium dark:text-gray-200">{{ song.name }}</div>
-            <div class="text-sm text-gray-500 dark:text-gray-400">
-              {{ song.ar?.map((a) => a.name).join(' / ') }} - {{ song.al.name }}
+            <div class="flex items-center gap-4">
+              <span class="text-gray-400 w-8 text-center">{{ index + 1 }}</span>
+              <div>
+                <div class="font-medium dark:text-gray-200">{{ song.name }}</div>
+                <div class="text-xs text-gray-500">
+                  <n-tag size="small" :bordered="false" class="mr-2">
+                    {{ song.al.name }}
+                  </n-tag>
+                  {{ song.ar.map((a) => a.name).join(' / ') }}
+                </div>
+              </div>
             </div>
+
+            <n-button quaternary circle size="small" type="primary" @click.stop="playSong(song)">
+              <Play class="w-5 h-5" />
+            </n-button>
           </div>
         </div>
 
-        <div class="text-sm text-gray-400">
-          {{ (song.dt / 1000 / 60).toFixed(0) }}:{{
-            ((song.dt / 1000) % 60).toFixed(0).padStart(2, '0')
-          }}
-        </div>
+        <n-empty v-else-if="!isLoading" description="暂无数据" class="mt-20">
+          <template #extra>
+            <span class="text-gray-400">去搜搜 "Taylor Swift" 试试？</span>
+          </template>
+        </n-empty>
       </div>
-    </div>
-
-    <div v-else-if="!isLoading && keywords" class="text-center text-gray-500 mt-10">
-      这里空空如也，试着搜点什么吧
-    </div>
+    </n-spin>
   </div>
 </template>
