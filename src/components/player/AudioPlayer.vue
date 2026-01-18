@@ -33,6 +33,17 @@ watch(
   },
 )
 
+watch(
+  () => playerStore.seekTime,
+  (newTime) => {
+    if (newTime !== null && audioRef.value) {
+      console.log('执行跳转到时间:', newTime)
+      audioRef.value.currentTime = newTime
+      playerStore.seekTime = null // 重置
+    }
+  },
+)
+
 // 3. 事件处理
 const onTimeUpdate = () => {
   if (audioRef.value) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, watch } from 'vue'
 import { usePlayerStore } from '@/stores/player'
 // 引入图标组件 (Lucide Vue Next)
 import { Play, Pause, SkipBack, SkipForward, ListMusic, Volume2 } from 'lucide-vue-next'
@@ -14,12 +14,40 @@ const formatTime = (time: number) => {
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
 }
 
-// 处理进度条拖拽结束
-// 注意：目前这只是改变了 UI 上的数字，真正的“跳跃播放”功能
-// 需要我们在 Store 和 AudioPlayer 里补充一个 seekTo 的逻辑（下一步我们完善它）
-const handleSeek = (value: number) => {
-  playerStore.onTimeUpdate(value)
-  // TODO: 这里未来会调用 playerStore.seekTo(value)
+// 本地滑块的值
+const sliderValue = ref(0)
+// 监听Store的 currentTime 更新滑块值
+watch(
+  () => playerStore.currentTime,
+  (newTime) => {
+    if (!playerStore.isInteracting) {
+      sliderValue.value = newTime
+    }
+  },
+)
+// 用户开始拖拽
+const handleUpdate = (val: number) => {
+  // 标记: 用户正在交互,停止更新滑块
+  playerStore.setIsInteracting(true)
+  // 更新本地显示的数字
+  sliderValue.value = val
+  // 更新Store里的 currentTime (仅显示用)
+  playerStore.currentTime = val
+}
+
+// 处理松开鼠标 (Commit / Seek)
+// 这是一个小坑：Naive UI 没有专门的 @change 事件对应“松手”
+// 我们使用 CSS/HTML 原生事件 @change (部分组件库支持) 或者 pointerup
+// 经过测试，Naive UI 的 Slider 在松手时会触发一次 update
+// 更好的办法：利用 MouseUp 事件监听全文档，或者给 slider 加 wrapper
+
+// 🔥 终极方案：直接用 @dragend (Naive UI 透传原生事件) 或者 wrapper
+const onDragEnd = () => {
+  // 只有当真正交互过才触发
+  if (playerStore.isInteracting) {
+    playerStore.seekTo(sliderValue.value) // 发送跳转信号
+    playerStore.setIsInteracting(false) // 恢复自动更新
+  }
 }
 </script>
 
@@ -27,14 +55,20 @@ const handleSeek = (value: number) => {
   <div
     class="fixed bottom-0 w-full h-20 z-50 transition-colors duration-300 bg-white/80 dark:bg-gray-900/90 backdrop-blur-lg border-t border-gray-200 dark:border-gray-800"
   >
-    <div class="absolute -top-1.5 left-0 w-full px-0 group z-10">
+    <div
+      class="absolute -top-1.5 left-0 w-full px-0 group z-10"
+      @mousedown="playerStore.setIsInteracting(true)"
+      @mouseup="onDragEnd"
+      @touchstart="playerStore.setIsInteracting(true)"
+      @touchend="onDragEnd"
+    >
       <n-slider
         v-if="playerStore.currentSong"
-        :value="playerStore.currentTime"
+        :value="sliderValue"
         :max="playerStore.duration || 100"
         :step="1"
         :tooltip="false"
-        @update:value="handleSeek"
+        @update:value="handleUpdate"
         class="h-1! hover:h-2! transition-all"
       >
         <template #thumb>
@@ -47,7 +81,7 @@ const handleSeek = (value: number) => {
 
     <div class="flex items-center justify-between h-full max-w-7xl mx-auto px-4 sm:px-8">
       <div class="flex items-center gap-3 w-1/3 min-w-0">
-        <div class="relative group flex-shrink-0">
+        <div class="relative group shrink-0">
           <img
             v-if="playerStore.currentSong"
             :src="playerStore.currentCover"

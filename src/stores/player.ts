@@ -19,6 +19,10 @@ export const usePlayerStore = defineStore('player', () => {
 
   const currentTime = ref(0) // 当前播放时间 (秒)
   const duration = ref(0) // 总时长 (秒)
+
+  const isInteracting = ref(false) // 是否正在拖动进度条
+
+  const seekTime = ref<number | null>(null) // 用户拖动进度条时的目标时间
   // Getters
 
   const currentCover = computed(() => {
@@ -58,13 +62,23 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   function onTimeUpdate(time: number) {
-    currentTime.value = time
+    if (!isInteracting.value) {
+      currentTime.value = time
+    }
   }
 
   function onDurationChange(dur: number) {
     duration.value = dur
   }
 
+  function setIsInteracting(interacting: boolean) {
+    isInteracting.value = interacting
+  }
+
+  function seekTo(time: number) {
+    seekTime.value = time
+    currentTime.value = time
+  }
   return {
     isPlaying,
     currentSong,
@@ -72,12 +86,16 @@ export const usePlayerStore = defineStore('player', () => {
     playMode,
     currentCover,
     currentArtist,
+    currentTime,
+    duration,
+    isInteracting,
+    seekTime,
     playSong,
     togglePlay,
     addToPlaylist,
-    currentTime,
-    duration,
     onTimeUpdate,
     onDurationChange,
+    setIsInteracting,
+    seekTo,
   }
 })
