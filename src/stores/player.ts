@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { Song } from '@/types/player'
 import { PlayMode } from '@/types/player'
+import { getSongDetail } from '@/api/song'
 
 export const usePlayerStore = defineStore('player', () => {
   // State
@@ -38,14 +39,35 @@ export const usePlayerStore = defineStore('player', () => {
   // Actions
 
   // 播放指定歌曲
-  function playSong(song: Song) {
-    // 切歌,进度归零
-    if (currentSong.value?.id !== song.id) {
-      currentTime.value = 0
-      duration.value = 0
-    }
+  async function playSong(song: Song) {
+    // 1. 先设置基本信息（让UI立刻有反应，避免卡顿）
+    // 此时封面可能是空的，没关系，马上会更新
     currentSong.value = song
     isPlaying.value = true
+
+    // 2. 只有当 id 存在时，才去拉取详情
+    if (song.id) {
+      try {
+        const res = await getSongDetail(song.id)
+        if (res.code === 200 && res.songs.length > 0) {
+          // 3. 用详情覆盖当前信息 (详情里一定有 al.picUrl)
+          const fullSongInfo = res.songs[0] as Song
+
+          // 这里的赋值非常关键：它会补全缺失的 picUrl
+          currentSong.value = fullSongInfo
+
+          // 顺便把这首信息完整的歌加入播放列表，替换掉原来那个残缺的
+          const index = playList.value.findIndex((s) => s.id === song.id)
+          if (index !== -1) {
+            playList.value[index] = fullSongInfo
+          } else {
+            addToPlaylist(fullSongInfo)
+          }
+        }
+      } catch (error) {
+        console.error('获取歌曲详情失败:', error)
+      }
+    }
   }
 
   // 暂停/播放切换

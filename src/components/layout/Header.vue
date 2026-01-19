@@ -3,6 +3,7 @@ import { h, ref } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { useTheme } from '@/hooks/useTheme'
 import { useRouter } from 'vue-router'
+import { useMessage } from 'naive-ui'
 // 图标库
 import { Search, LogOut, User, Settings, Sun, Moon, Github, Monitor } from 'lucide-vue-next'
 import LoginModal from '@/components/common/LoginModal.vue'
@@ -13,7 +14,7 @@ const { isDark, toggleTheme } = useTheme()
 
 const showLoginModal = ref(false)
 const searchValue = ref('')
-
+const message = useMessage()
 // 下拉菜单配置
 const userOptions = [
   { label: '个人主页', key: 'profile', icon: () => h(User, { size: 16 }) },
@@ -33,6 +34,14 @@ const navLinks = [
   { name: '发现', path: '/explore' },
   { name: '音乐库', path: '/library' },
 ]
+
+const handleSearch = () => {
+  if (!searchValue.value.trim()) return
+  router.push({
+    name: 'search',
+    query: { q: searchValue.value.trim() },
+  })
+}
 </script>
 
 <template>
@@ -73,8 +82,10 @@ const navLinks = [
         class="hidden sm:flex items-center bg-gray-100 dark:bg-gray-800 rounded-full px-3 py-1.5 border border-transparent focus-within:border-green-500/50 focus-within:bg-white dark:focus-within:bg-black transition-all group w-48 focus-within:w-64"
       >
         <n-icon :component="Search" class="text-gray-400 group-focus-within:text-green-500" />
+
         <input
           v-model="searchValue"
+          @keyup.enter="handleSearch"
           type="text"
           placeholder="搜索音乐..."
           class="bg-transparent border-none outline-none text-sm ml-2 w-full text-gray-700 dark:text-gray-200 placeholder-gray-400"
