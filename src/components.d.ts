@@ -12,13 +12,18 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AudioPlayer: typeof import('./components/player/AudioPlayer.vue')['default']
+    BigPlayer: typeof import('./components/player/BigPlayer.vue')['default']
     Footer: typeof import('./components/layout/Footer.vue')['default']
+    FullScreenPlayer: typeof import('./components/player/FullScreenPlayer.vue')['default']
     Header: typeof import('./components/layout/Header.vue')['default']
     LoginModal: typeof import('./components/common/LoginModal.vue')['default']
+    LyricScroll: typeof import('./components/player/LyricScroll.vue')['default']
     NAvatar: typeof import('naive-ui')['NAvatar']
     NButton: typeof import('naive-ui')['NButton']
     NCarousel: typeof import('naive-ui')['NCarousel']
     NConfigProvider: typeof import('naive-ui')['NConfigProvider']
+    NDrawer: typeof import('naive-ui')['NDrawer']
+    NDrawerContent: typeof import('naive-ui')['NDrawerContent']
     NDropdown: typeof import('naive-ui')['NDropdown']
     NEmpty: typeof import('naive-ui')['NEmpty']
     NIcon: typeof import('naive-ui')['NIcon']

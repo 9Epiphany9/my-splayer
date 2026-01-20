@@ -26,6 +26,11 @@ const router = createRouter({
       name: 'library',
       component: () => import('../views/HomeView.vue'), // 暂时先指向首页
     },
+    {
+      path: '/playlist/:id',
+      name: 'playlist',
+      component: () => import('../views/PlaylistView.vue'),
+    },
   ],
 })
 

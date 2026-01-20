@@ -48,9 +48,15 @@ const checkStatus = async () => {
       status.value = 'scanned'
       statusText.value = '扫描成功，请在手机确认'
     } else if (code === 803) {
+      // 在 checkStatus 函数里，code === 803 时：
       status.value = 'success'
-      statusText.value = '授权成功，正在跳转...'
+      statusText.value = '登录成功！正在跳转...'
       clearInterval(timer!)
+
+      // 🔥 新增：保存 Cookie 到本地
+      // res.cookie 是后端返回的原始 cookie 字符串
+      localStorage.setItem('user_cookie', res.cookie)
+
       await fetchUserProfile()
     }
   } catch (e) {

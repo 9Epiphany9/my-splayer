@@ -32,13 +32,12 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
-  // 登出
   async function handleLogout(callApi = true) {
     if (callApi) await apiLogout()
     profile.value = {} as UserProfile
     isLoggedIn.value = false
     localStorage.removeItem('user_profile')
-    // 可以在这里清除 cookie，但通常后端会处理
+    localStorage.removeItem('user_cookie')
   }
 
   return {

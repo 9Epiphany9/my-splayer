@@ -64,3 +64,24 @@ export interface PlaylistItem {
   playCount: number
   trackCount: number
 }
+
+// 歌单详情结构
+export interface PlaylistDetail {
+  id: number
+  name: string
+  coverImgUrl: string
+  description: string
+  tags: string[]
+  trackIds: { id: number }[] // 关键：只有ID列表
+  tracks: RawSong[] // 这里的 tracks 可能不全，主要用 trackIds
+  creator: {
+    nickname: string
+    avatarUrl: string
+  }
+}
+
+// 解析后的单行歌词结构
+export interface LyricLine {
+  time: number // 时间戳 (秒)
+  text: string // 歌词内容
+}

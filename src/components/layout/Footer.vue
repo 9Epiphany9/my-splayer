@@ -49,6 +49,7 @@ const onDragEnd = () => {
     playerStore.setIsInteracting(false) // 恢复自动更新
   }
 }
+const emit = defineEmits(['click-cover'])
 </script>
 
 <template>
@@ -81,7 +82,7 @@ const onDragEnd = () => {
 
     <div class="flex items-center justify-between h-full max-w-7xl mx-auto px-4 sm:px-8">
       <div class="flex items-center gap-3 w-1/3 min-w-0">
-        <div class="relative group shrink-0">
+        <div class="relative group shrink-0 cursor-pointer" @click="$emit('click-cover')">
           <img
             v-if="playerStore.currentSong"
             :src="playerStore.currentCover"

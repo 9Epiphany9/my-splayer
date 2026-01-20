@@ -4,6 +4,28 @@ import type { Song } from '@/types/player'
 import { PlayMode } from '@/types/player'
 import { getSongDetail } from '@/api/song'
 
+//歌词相关
+import { parseLyric } from '@/utils/lrc'
+import type { LyricLine } from '@/types/player'
+import { getLyric } from '@/api/song'
+
+// 歌词
+const lyricList = ref<LyricLine[]>([])
+const currentLyricIndex = ref(-1) //当前高亮的行号
+
+async function fetchLyric(id: number) {
+  lyricList.value = []
+  currentLyricIndex.value = -1
+  try {
+    const res = await getLyric(id)
+    if (res.lrc && res.lrc.lyric) {
+      lyricList.value = parseLyric(res.lrc.lyric)
+    }
+  } catch (e) {
+    console.error('获取歌词失败', e)
+    lyricList.value = [{ time: 0, text: '暂无歌词' }]
+  }
+}
 export const usePlayerStore = defineStore('player', () => {
   // State
   // 1. 是否正在播放
@@ -48,6 +70,7 @@ export const usePlayerStore = defineStore('player', () => {
     // 2. 只有当 id 存在时，才去拉取详情
     if (song.id) {
       try {
+        fetchLyric(song.id)
         const res = await getSongDetail(song.id)
         if (res.code === 200 && res.songs.length > 0) {
           // 3. 用详情覆盖当前信息 (详情里一定有 al.picUrl)
@@ -87,6 +110,22 @@ export const usePlayerStore = defineStore('player', () => {
     if (!isInteracting.value) {
       currentTime.value = time
     }
+    // ⚡️ 计算当前歌词索引 (同步算法)
+    // 逻辑：找到最后一个 time <= currentTime 的歌词
+    if (lyricList.value.length > 0) {
+      // 优化：从当前索引附近开始找，不用每次都从头遍历（可选，这里先用 findLastIndex 简单实现）
+      // 注意：Vue 项目配置可能不支持 findLastIndex，用普通循环最稳
+      let index = -1
+      for (let i = 0; i < lyricList.value.length; i++) {
+        if (time >= lyricList.value[i].time) {
+          index = i
+        } else {
+          // 因为歌词是按时间排序的，一旦当前行时间大于播放时间，后面的都不用看了
+          break
+        }
+      }
+      currentLyricIndex.value = index
+    }
   }
 
   function onDurationChange(dur: number) {
@@ -101,6 +140,7 @@ export const usePlayerStore = defineStore('player', () => {
     seekTime.value = time
     currentTime.value = time
   }
+
   return {
     isPlaying,
     currentSong,
@@ -119,5 +159,8 @@ export const usePlayerStore = defineStore('player', () => {
     onDurationChange,
     setIsInteracting,
     seekTo,
+    lyricList,
+    currentLyricIndex,
+    fetchLyric,
   }
 })

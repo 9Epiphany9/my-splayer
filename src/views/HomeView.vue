@@ -39,7 +39,7 @@ const currentBannerBg = computed(() => {
 })
 
 const handlePlaylistClick = (id: number) => {
-  message.info(`打开歌单 ID: ${id}`)
+  router.push({ name: 'playlist', params: { id } })
 }
 </script>
 

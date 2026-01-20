@@ -3,6 +3,8 @@ import { RouterView } from 'vue-router'
 import Footer from '@/components/layout/Footer.vue'
 import Header from '@/components/layout/Header.vue' // 引入新Header
 import AudioPlayer from '@/components/player/AudioPlayer.vue'
+import FullScreenPlayer from '@/components/player/FullScreenPlayer.vue' // 引入组件
+const showLyrics = ref(false) // 控制抽屉开关
 </script>
 
 <template>
@@ -21,7 +23,13 @@ import AudioPlayer from '@/components/player/AudioPlayer.vue'
       </router-view>
     </main>
 
-    <Footer />
+    <n-drawer v-model:show="showLyrics" placement="bottom" height="100vh" class="bg-gray-900">
+      <n-drawer-content :closable="false" body-content-style="padding: 0;">
+        <FullScreenPlayer @close="showLyrics = false" />
+      </n-drawer-content>
+    </n-drawer>
+
+    <Footer @click-cover="showLyrics = !showLyrics" />
   </div>
 </template>
 
