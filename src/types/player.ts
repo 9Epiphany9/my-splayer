@@ -24,7 +24,7 @@ export interface Song {
 
 // 播放列表项
 export enum PlayMode {
-  Sequence = 'sequence', // 顺序播放
+  Sequence = 'sequence', // 列表循环 (默认)
   Loop = 'loop', // 单曲循环
   Random = 'random', // 随机播放
 }

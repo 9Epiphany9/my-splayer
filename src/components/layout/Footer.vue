@@ -1,12 +1,26 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, computed } from 'vue'
 import { usePlayerStore } from '@/stores/player'
-// 引入图标组件 (Lucide Vue Next)
-import { Play, Pause, SkipBack, SkipForward, ListMusic, Volume2 } from 'lucide-vue-next'
+import { PlayMode } from '@/types/player'
 
+// 引入图标组件
+import {
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  ListMusic,
+  Volume2,
+  VolumeX,
+  Repeat,
+  Repeat1,
+  Shuffle,
+} from 'lucide-vue-next'
+const showPlaylist = ref(false) // 控制抽屉开关
 const playerStore = usePlayerStore()
+const emit = defineEmits(['click-cover', 'toggle-playlist'])
 
-// 格式化时间辅助函数 (秒 -> 03:45)
+// --- 1. 格式化时间 ---
 const formatTime = (time: number) => {
   if (!time || isNaN(time)) return '00:00'
   const m = Math.floor(time / 60)
@@ -14,9 +28,9 @@ const formatTime = (time: number) => {
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
 }
 
-// 本地滑块的值
+// --- 2. 进度条逻辑 ---
 const sliderValue = ref(0)
-// 监听Store的 currentTime 更新滑块值
+
 watch(
   () => playerStore.currentTime,
   (newTime) => {
@@ -25,31 +39,32 @@ watch(
     }
   },
 )
-// 用户开始拖拽
+
 const handleUpdate = (val: number) => {
-  // 标记: 用户正在交互,停止更新滑块
   playerStore.setIsInteracting(true)
-  // 更新本地显示的数字
   sliderValue.value = val
-  // 更新Store里的 currentTime (仅显示用)
   playerStore.currentTime = val
 }
 
-// 处理松开鼠标 (Commit / Seek)
-// 这是一个小坑：Naive UI 没有专门的 @change 事件对应“松手”
-// 我们使用 CSS/HTML 原生事件 @change (部分组件库支持) 或者 pointerup
-// 经过测试，Naive UI 的 Slider 在松手时会触发一次 update
-// 更好的办法：利用 MouseUp 事件监听全文档，或者给 slider 加 wrapper
-
-// 🔥 终极方案：直接用 @dragend (Naive UI 透传原生事件) 或者 wrapper
 const onDragEnd = () => {
-  // 只有当真正交互过才触发
   if (playerStore.isInteracting) {
-    playerStore.seekTo(sliderValue.value) // 发送跳转信号
-    playerStore.setIsInteracting(false) // 恢复自动更新
+    playerStore.seekTo(sliderValue.value)
+    playerStore.setIsInteracting(false)
   }
 }
-const emit = defineEmits(['click-cover'])
+
+// --- 3. 播放模式显示逻辑 ---
+const modeIcon = computed(() => {
+  if (playerStore.playMode === PlayMode.Loop) return Repeat1
+  if (playerStore.playMode === PlayMode.Random) return Shuffle
+  return Repeat // 默认列表循环
+})
+
+const modeText = computed(() => {
+  if (playerStore.playMode === PlayMode.Loop) return '单曲循环'
+  if (playerStore.playMode === PlayMode.Random) return '随机播放'
+  return '列表循环'
+})
 </script>
 
 <template>
@@ -70,7 +85,7 @@ const emit = defineEmits(['click-cover'])
         :step="1"
         :tooltip="false"
         @update:value="handleUpdate"
-        class="h-1! hover:h-2! transition-all"
+        class="!h-1 hover:!h-2 transition-all"
       >
         <template #thumb>
           <div
@@ -94,6 +109,9 @@ const emit = defineEmits(['click-cover'])
           >
             <span class="text-xs text-gray-400">Wait</span>
           </div>
+          <div
+            class="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition rounded-lg flex items-center justify-center"
+          ></div>
         </div>
 
         <div class="flex flex-col min-w-0 mr-4">
@@ -110,11 +128,34 @@ const emit = defineEmits(['click-cover'])
 
       <div class="flex flex-col items-center justify-center w-1/3 z-20">
         <div class="flex items-center gap-4 sm:gap-6">
-          <n-icon
-            size="24"
-            class="text-gray-400 hover:text-green-500 cursor-pointer transition active:scale-95"
-            :component="SkipBack"
-          />
+          <n-popover trigger="hover" placement="top">
+            <template #trigger>
+              <n-button quaternary circle size="small" @click="playerStore.toggleMode()">
+                <template #icon>
+                  <n-icon
+                    :component="modeIcon"
+                    :class="
+                      playerStore.playMode === PlayMode.Random
+                        ? 'text-green-500'
+                        : 'text-gray-500 dark:text-gray-400'
+                    "
+                    size="18"
+                  />
+                </template>
+              </n-button>
+            </template>
+            <span>{{ modeText }}</span>
+          </n-popover>
+
+          <n-button quaternary circle size="medium" @click="playerStore.prevSong()">
+            <template #icon>
+              <n-icon
+                :component="SkipBack"
+                class="text-gray-600 dark:text-gray-300 hover:text-green-500"
+                size="24"
+              />
+            </template>
+          </n-button>
 
           <button
             @click="playerStore.togglePlay()"
@@ -123,11 +164,17 @@ const emit = defineEmits(['click-cover'])
             <n-icon size="20" :component="playerStore.isPlaying ? Pause : Play" class="ml-0.5" />
           </button>
 
-          <n-icon
-            size="24"
-            class="text-gray-400 hover:text-green-500 cursor-pointer transition active:scale-95"
-            :component="SkipForward"
-          />
+          <n-button quaternary circle size="medium" @click="playerStore.nextSong()">
+            <template #icon>
+              <n-icon
+                :component="SkipForward"
+                class="text-gray-600 dark:text-gray-300 hover:text-green-500"
+                size="24"
+              />
+            </template>
+          </n-button>
+
+          <div class="w-8"></div>
         </div>
 
         <div v-if="playerStore.currentSong" class="hidden sm:block mt-1">
@@ -138,13 +185,25 @@ const emit = defineEmits(['click-cover'])
       </div>
 
       <div class="flex items-center justify-end gap-3 w-1/3">
-        <n-button quaternary circle size="small">
-          <template #icon>
-            <n-icon :component="Volume2" class="text-gray-600 dark:text-gray-300" />
-          </template>
-        </n-button>
+        <div class="flex items-center gap-2 group w-32 justify-end">
+          <n-button quaternary circle size="small" @click="playerStore.toggleMute()">
+            <template #icon>
+              <n-icon
+                :component="playerStore.isMuted || playerStore.volume === 0 ? VolumeX : Volume2"
+                class="text-gray-600 dark:text-gray-300"
+              />
+            </template>
+          </n-button>
 
-        <n-button quaternary circle size="small">
+          <n-slider
+            v-model:value="playerStore.volume"
+            :step="1"
+            :tooltip="false"
+            class="w-20 !mr-2"
+          />
+        </div>
+
+        <n-button quaternary circle size="small" @click="emit('toggle-playlist')">
           <template #icon>
             <n-icon :component="ListMusic" class="text-gray-600 dark:text-gray-300" />
           </template>
@@ -155,14 +214,10 @@ const emit = defineEmits(['click-cover'])
 </template>
 
 <style scoped>
-/* Naive UI 的 Slider 默认颜色通常是绿色 (primary)
-  如果你的主题色不是绿色，可以在这里用 Deep Selector 覆盖
-  但因为我们就是要绿色，所以这里可以留空，或者做微调
-*/
 :deep(.n-slider-rail) {
-  background-color: rgba(156, 163, 175, 0.2); /* 浅灰底色 */
+  background-color: rgba(156, 163, 175, 0.2);
 }
 :deep(.n-slider-rail .n-slider-rail__fill) {
-  background-color: #22c55e; /* Tailwind green-500 */
+  background-color: #22c55e;
 }
 </style>

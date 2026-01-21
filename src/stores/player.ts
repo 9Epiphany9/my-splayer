@@ -1,90 +1,95 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import type { Song } from '@/types/player'
 import { PlayMode } from '@/types/player'
 import { getSongDetail } from '@/api/song'
 
-//歌词相关
+// 歌词相关
 import { parseLyric } from '@/utils/lrc'
 import type { LyricLine } from '@/types/player'
 import { getLyric } from '@/api/song'
 
-// 歌词
-const lyricList = ref<LyricLine[]>([])
-const currentLyricIndex = ref(-1) //当前高亮的行号
-
-async function fetchLyric(id: number) {
-  lyricList.value = []
-  currentLyricIndex.value = -1
-  try {
-    const res = await getLyric(id)
-    if (res.lrc && res.lrc.lyric) {
-      lyricList.value = parseLyric(res.lrc.lyric)
-    }
-  } catch (e) {
-    console.error('获取歌词失败', e)
-    lyricList.value = [{ time: 0, text: '暂无歌词' }]
-  }
-}
 export const usePlayerStore = defineStore('player', () => {
-  // State
-  // 1. 是否正在播放
+  // --- State ---
   const isPlaying = ref<boolean>(false)
-
-  // 2. 当前正在播放的歌(没有则为 null)
   const currentSong = ref<Song | null>(null)
-
-  // 3. 播放列表
   const playList = ref<Song[]>([])
 
-  // 4. 播放模式
+  // 模式、音量、时间
   const playMode = ref<PlayMode>(PlayMode.Sequence)
+  const volume = ref(60)
+  const isMuted = ref(false)
+  const currentTime = ref(0)
+  const duration = ref(0)
 
-  const currentTime = ref(0) // 当前播放时间 (秒)
-  const duration = ref(0) // 总时长 (秒)
+  // 交互状态
+  const isInteracting = ref(false)
+  const seekTime = ref<number | null>(null)
 
-  const isInteracting = ref(false) // 是否正在拖动进度条
+  // 歌词
+  const lyricList = ref<LyricLine[]>([])
+  const currentLyricIndex = ref(-1)
 
-  const seekTime = ref<number | null>(null) // 用户拖动进度条时的目标时间
-  // Getters
+  // Audio Context (可视化用)
+  const audioContext = shallowRef<AudioContext | null>(null)
+  const analyser = shallowRef<AnalyserNode | null>(null)
 
-  const currentCover = computed(() => {
-    return currentSong.value?.al.picUrl || ''
-  })
+  // --- Getters ---
+  const currentCover = computed(() => currentSong.value?.al.picUrl || '')
 
-  // 获取歌手名称
   const currentArtist = computed(() => {
     if (!currentSong.value) return '未知歌手'
     return currentSong.value?.ar.map((artist) => artist.name).join('/')
   })
 
-  // Actions
+  // --- Actions ---
 
-  // 播放指定歌曲
+  // 1. 获取歌词
+  async function fetchLyric(id: number) {
+    lyricList.value = []
+    currentLyricIndex.value = -1
+    try {
+      const res = await getLyric(id)
+      if (res.lrc && res.lrc.lyric) {
+        lyricList.value = parseLyric(res.lrc.lyric)
+      }
+    } catch (e) {
+      console.error('获取歌词失败', e)
+      lyricList.value = [{ time: 0, text: '暂无歌词' }]
+    }
+  }
+
+  // 2. 添加到播放列表
+  function addToPlaylist(song: Song) {
+    const exists = playList.value.find((item) => item.id === song.id)
+    if (!exists) {
+      playList.value.push(song)
+    }
+  }
+
+  // 3. 播放指定歌曲
   async function playSong(song: Song) {
-    // 1. 先设置基本信息（让UI立刻有反应，避免卡顿）
-    // 此时封面可能是空的，没关系，马上会更新
+    // 核心修复：播放前必须确保它在列表里，否则切歌逻辑会找不到索引
+    addToPlaylist(song)
+
     currentSong.value = song
     isPlaying.value = true
 
-    // 2. 只有当 id 存在时，才去拉取详情
+    // 获取歌词
     if (song.id) {
+      fetchLyric(song.id)
+
+      // 获取详情补全图片
       try {
-        fetchLyric(song.id)
         const res = await getSongDetail(song.id)
         if (res.code === 200 && res.songs.length > 0) {
-          // 3. 用详情覆盖当前信息 (详情里一定有 al.picUrl)
           const fullSongInfo = res.songs[0] as Song
-
-          // 这里的赋值非常关键：它会补全缺失的 picUrl
           currentSong.value = fullSongInfo
 
-          // 顺便把这首信息完整的歌加入播放列表，替换掉原来那个残缺的
+          // 更新列表里的旧数据
           const index = playList.value.findIndex((s) => s.id === song.id)
           if (index !== -1) {
             playList.value[index] = fullSongInfo
-          } else {
-            addToPlaylist(fullSongInfo)
           }
         }
       } catch (error) {
@@ -93,34 +98,95 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
-  // 暂停/播放切换
+  // 4. 切换播放/暂停
   function togglePlay() {
     isPlaying.value = !isPlaying.value
   }
 
-  // 添加歌曲到列表
-  function addToPlaylist(song: Song) {
-    const exists = playList.value.find((item) => item.id === song.id)
-    if (!exists) {
-      playList.value.push(song)
+  // 5. 切换播放模式
+  function toggleMode() {
+    const modes = [PlayMode.Sequence, PlayMode.Loop, PlayMode.Random]
+    // 查找当前模式在数组中的下标
+    const index = modes.indexOf(playMode.value)
+    // 取下一个模式，取余实现循环
+    playMode.value = modes[(index + 1) % modes.length]
+  }
+
+  // 6. 获取下一首歌曲的索引 (核心算法)
+  function getNextIndex(direction: 'next' | 'prev'): number {
+    const len = playList.value.length
+    if (len === 0) return -1
+    if (len === 1) return 0 // 只有一首，只能播它
+
+    // 找到当前歌曲在列表中的位置
+    const currentIndex = playList.value.findIndex((s) => s.id === currentSong.value?.id)
+
+    // 如果没找到当前歌曲(虽然不应该发生)，默认从头开始
+    if (currentIndex === -1) return 0
+
+    // 随机模式
+    if (playMode.value === PlayMode.Random) {
+      let randomIndex = -1
+      do {
+        randomIndex = Math.floor(Math.random() * len)
+      } while (randomIndex === currentIndex && len > 1) // 尽量不随机到当前这首
+      return randomIndex
+    }
+
+    // 顺序或循环模式
+    if (direction === 'next') {
+      return (currentIndex + 1) % len
+    } else {
+      return (currentIndex - 1 + len) % len
     }
   }
 
+  // 7. 切歌
+  function nextSong() {
+    const index = getNextIndex('next')
+    if (index !== -1) {
+      playSong(playList.value[index])
+    }
+  }
+
+  function prevSong() {
+    const index = getNextIndex('prev')
+    if (index !== -1) {
+      playSong(playList.value[index])
+    }
+  }
+
+  // 8. 自动播放结束时的处理
+  function onSongEnded() {
+    if (playMode.value === PlayMode.Loop) {
+      // 单曲循环：重置时间，触发重播
+      currentTime.value = 0
+      if (currentSong.value) {
+        // 这里只是为了触发 AudioPlayer 的 watch
+        const song = currentSong.value
+        currentSong.value = null
+        setTimeout(() => {
+          currentSong.value = song
+          isPlaying.value = true
+        }, 10)
+      }
+    } else {
+      nextSong()
+    }
+  }
+
+  // 9. 进度与时间更新
   function onTimeUpdate(time: number) {
     if (!isInteracting.value) {
       currentTime.value = time
     }
-    // ⚡️ 计算当前歌词索引 (同步算法)
-    // 逻辑：找到最后一个 time <= currentTime 的歌词
+    // 计算歌词高亮
     if (lyricList.value.length > 0) {
-      // 优化：从当前索引附近开始找，不用每次都从头遍历（可选，这里先用 findLastIndex 简单实现）
-      // 注意：Vue 项目配置可能不支持 findLastIndex，用普通循环最稳
       let index = -1
       for (let i = 0; i < lyricList.value.length; i++) {
         if (time >= lyricList.value[i].time) {
           index = i
         } else {
-          // 因为歌词是按时间排序的，一旦当前行时间大于播放时间，后面的都不用看了
           break
         }
       }
@@ -141,17 +207,73 @@ export const usePlayerStore = defineStore('player', () => {
     currentTime.value = time
   }
 
+  // 10. 音量
+  function setVolume(val: number) {
+    volume.value = Math.max(0, Math.min(100, val))
+    if (volume.value > 0) isMuted.value = false
+  }
+
+  function toggleMute() {
+    isMuted.value = !isMuted.value
+  }
+
+  // 11. 初始化 AudioContext
+  function initAudioContext(audioEl: HTMLAudioElement) {
+    if (audioContext.value) return
+    const ContextClass = window.AudioContext || (window as any).webkitAudioContext
+    const ctx = new ContextClass()
+    const ana = ctx.createAnalyser()
+    ana.fftSize = 512
+    const source = ctx.createMediaElementSource(audioEl)
+    source.connect(ana)
+    ana.connect(ctx.destination)
+    audioContext.value = ctx
+    analyser.value = ana
+  }
+
+  // 移除单首歌曲
+  function removeSong(id: number) {
+    const index = playList.value.findIndex((s) => s.id === id)
+    if (index !== -1) {
+      // 如果删除的是当前正在放的歌，自动切下一首
+      if (currentSong.value?.id === id) {
+        // 如果列表只剩这一首，直接清空
+        if (playList.value.length === 1) {
+          clearPlaylist()
+          return
+        }
+        nextSong()
+      }
+      playList.value.splice(index, 1)
+    }
+  }
+
+  // 清空列表
+  function clearPlaylist() {
+    playList.value = []
+    currentSong.value = null
+    isPlaying.value = false
+    currentTime.value = 0
+    duration.value = 0
+  }
+
   return {
     isPlaying,
     currentSong,
     playList,
     playMode,
-    currentCover,
-    currentArtist,
+    volume,
+    isMuted,
     currentTime,
     duration,
     isInteracting,
     seekTime,
+    currentCover,
+    currentArtist,
+    lyricList,
+    currentLyricIndex,
+    audioContext,
+    analyser,
     playSong,
     togglePlay,
     addToPlaylist,
@@ -159,8 +281,15 @@ export const usePlayerStore = defineStore('player', () => {
     onDurationChange,
     setIsInteracting,
     seekTo,
-    lyricList,
-    currentLyricIndex,
     fetchLyric,
+    initAudioContext,
+    toggleMode,
+    nextSong,
+    prevSong,
+    onSongEnded,
+    setVolume,
+    toggleMute,
+    removeSong,
+    clearPlaylist,
   }
 })

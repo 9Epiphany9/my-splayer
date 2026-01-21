@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
 import Footer from '@/components/layout/Footer.vue'
-import Header from '@/components/layout/Header.vue' // 引入新Header
+import Header from '@/components/layout/Header.vue'
 import AudioPlayer from '@/components/player/AudioPlayer.vue'
-import FullScreenPlayer from '@/components/player/FullScreenPlayer.vue' // 引入组件
+import FullScreenPlayer from '@/components/player/FullScreenPlayer.vue'
+import PlaylistDrawer from '@/components/player/PlaylistDrawer.vue'
 const showLyrics = ref(false) // 控制抽屉开关
+const showPlaylist = ref(false)
 </script>
 
 <template>
@@ -25,11 +27,16 @@ const showLyrics = ref(false) // 控制抽屉开关
 
     <n-drawer v-model:show="showLyrics" placement="bottom" height="100vh" class="bg-gray-900">
       <n-drawer-content :closable="false" body-content-style="padding: 0;">
-        <FullScreenPlayer @close="showLyrics = false" />
+        <FullScreenPlayer @close="showLyrics = false" @toggle-playlist="showPlaylist = true" />
       </n-drawer-content>
     </n-drawer>
 
-    <Footer @click-cover="showLyrics = !showLyrics" />
+    <PlaylistDrawer v-model:show="showPlaylist" />
+
+    <Footer
+      @click-cover="showLyrics = !showLyrics"
+      @toggle-playlist="showPlaylist = !showPlaylist"
+    />
   </div>
 </template>
 

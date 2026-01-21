@@ -1,68 +1,62 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 import { usePlayerStore } from '@/stores/player'
-import { getSongUrl } from '@/api/song' // 引入新 API
+import { getSongUrl } from '@/api/song'
 import { useMessage } from 'naive-ui'
 
 const playerStore = usePlayerStore()
 const audioRef = ref<HTMLAudioElement | null>(null)
 const message = useMessage()
 
-// 标记是否正在加载音频，防止重复请求
-const isSongLoading = ref(false)
+// 标记是否正在切换歌曲 (用于防止 isPlaying 监听器冲突)
+const isSwitchingSong = ref(false)
 
-// 1. 核心：监听当前歌曲变化 -> 获取真实 URL 并播放
+// 1. 核心：监听当前歌曲变化
 watch(
   () => playerStore.currentSong,
   async (newSong) => {
     if (!newSong || !audioRef.value) return
 
     try {
-      isSongLoading.value = true
+      isSwitchingSong.value = true
+      // 暂停当前播放，防止上一首还在缓冲
+      audioRef.value.pause()
 
-      // A. 调用接口获取真实 URL (这一步后端会自动处理 VIP/解灰)
+      // A. 调用接口获取真实 URL
       const res = await getSongUrl(newSong.id, 'lossless')
+
+      // 🔒 关键检查：在异步请求回来后，确认用户没有切到下一首
+      if (playerStore.currentSong?.id !== newSong.id) {
+        console.warn('歌曲已切换，丢弃旧请求')
+        return
+      }
 
       if (res.code === 200 && res.data[0]?.url) {
         const songData = res.data[0]
-
-        // 🕵️‍♂️ 侦测：如果是试听片段
-        // 网易云返回的 freeTrialInfo 字段表示是试听，或者看 duration
-        // 但最简单的判断是：如果后端返回的 time (时长) 远小于歌曲原本的 dt
-        // 注意：res.data[0].time 是毫秒
-        // const realUrlDuration = songData.time
-        // const expectedDuration = newSong.dt
-
-        // 如果 URL 的时长比原本时长短太多 (比如短了 30秒以上)，说明是试听
-        // if (
-        //   realUrlDuration > 0 &&
-        //   expectedDuration > 0 &&
-        //   expectedDuration - realUrlDuration > 30000
-        // ) {
-        //   message.warning('当前账号无权播放完整版本，为您播放 30s 试听')
-        // }
-
         audioRef.value.src = songData.url
 
-        // 这里的 play 需要包在 promise 里处理，防止报错
+        // B. 尝试播放
         try {
           await audioRef.value.play()
-          playerStore.isPlaying = true // 确保状态同步
-        } catch (e) {
-          // 浏览器限制自动播放，或者用户没交互过
-          console.warn('自动播放受限:', e)
-          playerStore.isPlaying = false
+          playerStore.isPlaying = true
+        } catch (e: any) {
+          // 忽略被中断的错误 (AbortError)
+          if (e.name !== 'AbortError') {
+            console.warn('自动播放受限或失败:', e)
+            playerStore.isPlaying = false
+          }
         }
       } else {
-        // 获取不到 URL (可能是版权完全被封锁，或者后端解灰失败)
         message.error(`无法播放: ${newSong.name} (无音源)`)
-        playerStore.isPlaying = false
+        // 自动切下一首，避免卡死
+        setTimeout(() => playerStore.nextSong(), 1000)
       }
     } catch (error) {
       console.error('获取播放链接失败:', error)
       playerStore.isPlaying = false
     } finally {
-      isSongLoading.value = false
+      // 解锁
+      isSwitchingSong.value = false
     }
   },
 )
@@ -72,8 +66,22 @@ watch(
   () => playerStore.isPlaying,
   (playing) => {
     if (!audioRef.value || !audioRef.value.src) return
+
+    // 如果正在切歌加载中，不要干扰 Audio 标签
+    if (isSwitchingSong.value) return
+
     if (playing) {
-      audioRef.value.play().catch(() => (playerStore.isPlaying = false))
+      // 恢复 AudioContext (解决 Chrome 自动播放策略限制)
+      if (playerStore.audioContext?.state === 'suspended') {
+        playerStore.audioContext.resume()
+      }
+
+      // 避免重复调用 play
+      if (audioRef.value.paused) {
+        audioRef.value.play().catch((e) => {
+          if (e.name !== 'AbortError') console.warn(e)
+        })
+      }
     } else {
       audioRef.value.pause()
     }
@@ -91,7 +99,20 @@ watch(
   },
 )
 
-// ... 事件处理保持不变 ...
+// 4. 监听音量和静音
+watch(
+  [() => playerStore.volume, () => playerStore.isMuted],
+  ([newVol, newMuted]) => {
+    if (audioRef.value) {
+      // Store里是0-100，Audio标签要0-1
+      const targetVol = newMuted ? 0 : newVol / 100
+      audioRef.value.volume = targetVol
+    }
+  },
+  { immediate: true },
+)
+
+// 事件处理
 const onTimeUpdate = () => {
   if (audioRef.value) playerStore.onTimeUpdate(audioRef.value.currentTime)
 }
@@ -99,22 +120,28 @@ const onDurationChange = () => {
   if (audioRef.value) playerStore.onDurationChange(audioRef.value.duration)
 }
 const onEnded = () => {
-  playerStore.isPlaying = false
-  // TODO: 可以在这里调用 nextSong()
+  // 歌曲结束，逻辑交给 Store 判断 (单曲循环还是下一首)
+  playerStore.onSongEnded()
 }
 const onError = () => {
-  // 有时候 url 有效但加载超时
-  if (playerStore.currentSong && !isSongLoading.value) {
+  if (playerStore.currentSong && !isSwitchingSong.value) {
     console.error('音频加载出错')
     playerStore.isPlaying = false
   }
 }
+
+onMounted(() => {
+  if (audioRef.value) {
+    playerStore.initAudioContext(audioRef.value)
+  }
+})
 </script>
 
 <template>
   <audio
     ref="audioRef"
     class="hidden"
+    crossorigin="anonymous"
     @timeupdate="onTimeUpdate"
     @durationchange="onDurationChange"
     @ended="onEnded"

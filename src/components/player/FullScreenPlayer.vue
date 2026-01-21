@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, computed } from 'vue'
 import { usePlayerStore } from '@/stores/player'
+import { PlayMode } from '@/types/player'
 import LyricScroll from '@/components/player/LyricScroll.vue'
+import Spectrum from '@/components/player/Spectrum.vue'
 import {
   ChevronDown,
   Play,
@@ -9,16 +11,20 @@ import {
   SkipBack,
   SkipForward,
   Shuffle,
+  Repeat,
+  Repeat1,
   ListMusic,
+  Volume2,
+  VolumeX,
 } from 'lucide-vue-next'
 
-// 接收关闭事件
-const emit = defineEmits(['close'])
+// 接收关闭事件，以及切换播放列表的事件
+const emit = defineEmits(['close', 'toggle-playlist'])
 const playerStore = usePlayerStore()
 
-// === 进度条逻辑 (复用 Footer 的防抖逻辑) ===
+// === 进度条逻辑 ===
 const sliderValue = ref(0)
-const isDragging = ref(false) // 本地拖拽状态
+const isDragging = ref(false)
 
 // 格式化时间
 const formatTime = (time: number) => {
@@ -46,12 +52,35 @@ const handleUpdate = (val: number) => {
 const handleDragEnd = () => {
   if (isDragging.value) {
     playerStore.seekTo(sliderValue.value)
-    // 稍微延迟释放状态，防止界面跳变
     setTimeout(() => {
       isDragging.value = false
     }, 200)
   }
 }
+
+// === 播放模式图标逻辑 ===
+const modeIcon = computed(() => {
+  switch (playerStore.playMode) {
+    case PlayMode.Loop:
+      return Repeat1
+    case PlayMode.Random:
+      return Shuffle
+    default:
+      return Repeat
+  }
+})
+
+// === 播放模式文本提示 ===
+const modeText = computed(() => {
+  switch (playerStore.playMode) {
+    case PlayMode.Loop:
+      return '单曲循环'
+    case PlayMode.Random:
+      return '随机播放'
+    default:
+      return '列表循环'
+  }
+})
 </script>
 
 <template>
@@ -61,6 +90,11 @@ const handleDragEnd = () => {
       :style="{ backgroundImage: `url(${playerStore.currentCover})` }"
     ></div>
     <div class="absolute inset-0 bg-black/40"></div>
+
+    <div class="absolute bottom-0 left-0 w-full h-[40vh] z-0 opacity-60 pointer-events-none">
+      <Spectrum />
+    </div>
+
     <div class="relative z-10 flex flex-col h-full px-6 pt-12 pb-8 max-w-5xl mx-auto w-full">
       <div class="flex justify-between items-center mb-8">
         <button
@@ -123,18 +157,38 @@ const handleDragEnd = () => {
           <span class="w-10">{{ formatTime(playerStore.duration) }}</span>
         </div>
 
-        <div class="flex items-center justify-center gap-10">
-          <n-icon
-            :component="Shuffle"
-            class="text-gray-400 hover:text-white cursor-pointer"
-            size="20"
-          />
+        <div class="flex items-center justify-center gap-8 sm:gap-12">
+          <n-popover trigger="hover" placement="top">
+            <template #trigger>
+              <button
+                @click="playerStore.toggleMode()"
+                class="transition hover:scale-110 active:scale-95"
+              >
+                <n-icon
+                  :component="modeIcon"
+                  class="cursor-pointer"
+                  :class="
+                    playerStore.playMode === PlayMode.Random
+                      ? 'text-green-500'
+                      : 'text-gray-400 hover:text-white'
+                  "
+                  size="22"
+                />
+              </button>
+            </template>
+            <span>{{ modeText }}</span>
+          </n-popover>
 
-          <n-icon
-            :component="SkipBack"
-            class="text-gray-200 hover:text-white cursor-pointer"
-            size="32"
-          />
+          <button
+            @click="playerStore.prevSong()"
+            class="transition hover:scale-110 active:scale-95"
+          >
+            <n-icon
+              :component="SkipBack"
+              class="text-gray-200 hover:text-white cursor-pointer"
+              size="32"
+            />
+          </button>
 
           <button
             @click="playerStore.togglePlay()"
@@ -147,17 +201,42 @@ const handleDragEnd = () => {
             />
           </button>
 
-          <n-icon
-            :component="SkipForward"
-            class="text-gray-200 hover:text-white cursor-pointer"
-            size="32"
-          />
+          <button
+            @click="playerStore.nextSong()"
+            class="transition hover:scale-110 active:scale-95"
+          >
+            <n-icon
+              :component="SkipForward"
+              class="text-gray-200 hover:text-white cursor-pointer"
+              size="32"
+            />
+          </button>
 
-          <n-icon
-            :component="ListMusic"
-            class="text-gray-400 hover:text-white cursor-pointer"
-            size="20"
-          />
+          <button
+            @click="$emit('toggle-playlist')"
+            class="transition hover:scale-110 active:scale-95"
+          >
+            <n-icon
+              :component="ListMusic"
+              class="text-gray-400 hover:text-white cursor-pointer"
+              size="22"
+            />
+          </button>
+        </div>
+
+        <div
+          class="flex items-center justify-center gap-4 px-8 opacity-80 hover:opacity-100 transition"
+        >
+          <button @click="playerStore.toggleMute()">
+            <n-icon
+              :component="playerStore.isMuted || playerStore.volume === 0 ? VolumeX : Volume2"
+              class="text-gray-300"
+              size="20"
+            />
+          </button>
+          <div class="w-full max-w-[200px]">
+            <n-slider v-model:value="playerStore.volume" :step="1" :tooltip="false" />
+          </div>
         </div>
       </div>
     </div>
