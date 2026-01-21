@@ -8,6 +8,8 @@ import { getSongDetail } from '@/api/song'
 import { parseLyric } from '@/utils/lrc'
 import type { LyricLine } from '@/types/player'
 import { getLyric } from '@/api/song'
+import { generatePlaylistByPrompt } from '@/api/ai'
+import { searchMusic } from '@/api/search'
 
 export const usePlayerStore = defineStore('player', () => {
   // --- State ---
@@ -257,6 +259,62 @@ export const usePlayerStore = defineStore('player', () => {
     duration.value = 0
   }
 
+  const normalizeSong = (song: any): Song => {
+    return {
+      id: song.id,
+      name: song.name,
+      // 如果有 ar 就用 ar，没有就找 artists，再没有就给个空数组
+      ar: song.ar || song.artists || [],
+      // 同理，al 或 album
+      al: song.al || song.album || { name: '未知专辑', picUrl: '' },
+      // dt 或 duration
+      dt: song.dt || song.duration || 0,
+      // 补全其他可能缺少的字段
+      url: song.url || '',
+      lyrics: '',
+    }
+  }
+
+  // ✨ AI 歌单生成 Action
+  async function createAiPlaylist(prompt: string) {
+    // 1. 调用 LLM 获取推荐列表
+    const aiSongs = await generatePlaylistByPrompt(prompt)
+
+    if (aiSongs.length === 0) return
+
+    // 2. 并发搜索 (Promise.all) - 这里的含金量在于性能优化
+    // 我们不希望 await 一个接一个搜，太慢了
+    const searchPromises = aiSongs.map(async (item) => {
+      // 搜 "歌名 歌手"，只取第1条
+      const res = await searchMusic(`${item.name} ${item.artist}`, 1)
+      const songObj = res.result?.songs?.[0]
+
+      if (songObj) {
+        // 记得清洗数据格式
+        // 这里要把 AI 的推荐理由附带上去，作为扩展字段 (可选)
+        const normalized = normalizeSong(songObj)
+        // normalized.reason = item.reason; // 如果你想展示推荐理由
+        return normalized
+      }
+      return null
+    })
+
+    // 3. 等待所有搜索完成
+    const results = await Promise.all(searchPromises)
+
+    // 4. 过滤掉没搜到的 (null)
+    const validSongs = results.filter((s): s is Song => s !== null)
+
+    if (validSongs.length > 0) {
+      // 5. 直接替换当前播放列表并播放
+      playList.value = validSongs
+      playSong(validSongs[0])
+      return validSongs.length
+    } else {
+      throw new Error('AI 推荐的歌太冷门了，网易云没搜到')
+    }
+  }
+
   return {
     isPlaying,
     currentSong,
@@ -291,5 +349,6 @@ export const usePlayerStore = defineStore('player', () => {
     toggleMute,
     removeSong,
     clearPlaylist,
+    createAiPlaylist,
   }
 })

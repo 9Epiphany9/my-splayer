@@ -11,6 +11,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AiModal: typeof import('./components/common/AiModal.vue')['default']
     AudioPlayer: typeof import('./components/player/AudioPlayer.vue')['default']
     BigPlayer: typeof import('./components/player/BigPlayer.vue')['default']
     Footer: typeof import('./components/layout/Footer.vue')['default']

@@ -5,9 +5,9 @@ import { useTheme } from '@/hooks/useTheme'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 // 图标库
-import { Search, LogOut, User, Settings, Sun, Moon, Github, Monitor } from 'lucide-vue-next'
+import { Search, LogOut, User, Settings, Sun, Moon, Github, Sparkles } from 'lucide-vue-next'
 import LoginModal from '@/components/common/LoginModal.vue'
-
+const showAiModal = ref(false)
 const router = useRouter()
 const userStore = useUserStore()
 const { isDark, toggleTheme } = useTheme()
@@ -91,6 +91,15 @@ const handleSearch = () => {
           class="bg-transparent border-none outline-none text-sm ml-2 w-full text-gray-700 dark:text-gray-200 placeholder-gray-400"
         />
       </div>
+
+      <n-button round secondary type="primary" class="hidden sm:flex" @click="showAiModal = true">
+        <template #icon>
+          <n-icon :component="Sparkles" />
+        </template>
+        AI DJ
+      </n-button>
+
+      <AiModal v-model:show="showAiModal" />
 
       <button
         @click="toggleTheme()"
