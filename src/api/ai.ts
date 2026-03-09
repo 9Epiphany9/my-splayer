@@ -1,9 +1,9 @@
 import axios from 'axios'
 
 // ⚠️ 实际项目中，API Key 应该走后端代理，前端直接写死是不安全的。
-// 但作为演示项目，你可以存在 localStorage 或者 .env 环境变量里。
+// 但作为演示项目,我们将其存储在 .env 环境变量中。
 const API_URL = 'https://api.deepseek.com/chat/completions'
-const API_KEY = 'sk-c346e883f5e34fc698dbcc261689e00a' // 替换你的 Key，或者从 localStorage 读取
+const API_KEY = import.meta.env.VITE_DEEPSEEK_API_KEY || '' // 从环境变量读取
 
 export interface RecommendedSong {
   name: string
