@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type { Song } from '@/types/player'
 import { PlayMode } from '@/types/player'
+import type { RawSong } from '@/types/player'
 import { getSongDetail } from '@/api/song'
 
 // 歌词相关
@@ -31,6 +32,7 @@ export const usePlayerStore = defineStore('player', () => {
   // 歌词
   const lyricList = ref<LyricLine[]>([])
   const currentLyricIndex = ref(-1)
+  let lastIndex = 0
 
   // Audio Context (可视化用)
   const audioContext = shallowRef<AudioContext | null>(null)
@@ -50,6 +52,7 @@ export const usePlayerStore = defineStore('player', () => {
   async function fetchLyric(id: number) {
     lyricList.value = []
     currentLyricIndex.value = -1
+    lastIndex = 0
     try {
       const res = await getLyric(id)
       if (res.lrc && res.lrc.lyric) {
@@ -111,7 +114,10 @@ export const usePlayerStore = defineStore('player', () => {
     // 查找当前模式在数组中的下标
     const index = modes.indexOf(playMode.value)
     // 取下一个模式，取余实现循环
-    playMode.value = modes[(index + 1) % modes.length]
+    const nextMode = modes[(index + 1) % modes.length]
+    if (nextMode !== undefined) {
+      playMode.value = nextMode
+    }
   }
 
   // 6. 获取下一首歌曲的索引 (核心算法)
@@ -146,14 +152,14 @@ export const usePlayerStore = defineStore('player', () => {
   // 7. 切歌
   function nextSong() {
     const index = getNextIndex('next')
-    if (index !== -1) {
+    if (index !== -1 && playList.value[index]) {
       playSong(playList.value[index])
     }
   }
 
   function prevSong() {
     const index = getNextIndex('prev')
-    if (index !== -1) {
+    if (index !== -1 && playList.value[index]) {
       playSong(playList.value[index])
     }
   }
@@ -177,6 +183,28 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
+  // 歌词查找函数 (优化版)
+  const findLyricIndex = (time: number): number => {
+    if (lyricList.value.length === 0) return -1
+
+    // 先从上次位置往后找
+    for (let i = lastIndex; i < lyricList.value.length; i++) {
+      const lyric = lyricList.value[i]
+      if (lyric && time < lyric.time) {
+        return (lastIndex = Math.max(-1, i - 1))
+      }
+    }
+    // 如果往后没找到（用户拖进度条回退），从开头找
+    for (let i = 0; i < lastIndex; i++) {
+      const lyric = lyricList.value[i]
+      if (lyric && time < lyric.time) {
+        return (lastIndex = Math.max(-1, i - 1))
+      }
+    }
+    // 时间在最后一行之后
+    return (lastIndex = lyricList.value.length - 1)
+  }
+
   // 9. 进度与时间更新
   function onTimeUpdate(time: number) {
     if (!isInteracting.value) {
@@ -184,15 +212,7 @@ export const usePlayerStore = defineStore('player', () => {
     }
     // 计算歌词高亮
     if (lyricList.value.length > 0) {
-      let index = -1
-      for (let i = 0; i < lyricList.value.length; i++) {
-        if (time >= lyricList.value[i].time) {
-          index = i
-        } else {
-          break
-        }
-      }
-      currentLyricIndex.value = index
+      currentLyricIndex.value = findLyricIndex(time)
     }
   }
 
@@ -222,7 +242,8 @@ export const usePlayerStore = defineStore('player', () => {
   // 11. 初始化 AudioContext
   function initAudioContext(audioEl: HTMLAudioElement) {
     if (audioContext.value) return
-    const ContextClass = window.AudioContext || (window as any).webkitAudioContext
+    const ContextClass =
+      window.AudioContext || (window as unknown as Record<string, unknown>).webkitAudioContext
     const ctx = new ContextClass()
     const ana = ctx.createAnalyser()
     ana.fftSize = 512
@@ -259,14 +280,14 @@ export const usePlayerStore = defineStore('player', () => {
     duration.value = 0
   }
 
-  const normalizeSong = (song: any): Song => {
+  const normalizeSong = (song: RawSong): Song => {
     return {
       id: song.id,
       name: song.name,
       // 如果有 ar 就用 ar，没有就找 artists，再没有就给个空数组
       ar: song.ar || song.artists || [],
       // 同理，al 或 album
-      al: song.al || song.album || { name: '未知专辑', picUrl: '' },
+      al: song.al || song.album || { id: 0, name: '未知专辑', picUrl: '' },
       // dt 或 duration
       dt: song.dt || song.duration || 0,
       // 补全其他可能缺少的字段
@@ -308,7 +329,10 @@ export const usePlayerStore = defineStore('player', () => {
     if (validSongs.length > 0) {
       // 5. 直接替换当前播放列表并播放
       playList.value = validSongs
-      playSong(validSongs[0])
+      const firstSong = validSongs[0]
+      if (firstSong) {
+        playSong(firstSong)
+      }
       return validSongs.length
     } else {
       throw new Error('AI 推荐的歌太冷门了，网易云没搜到')
